@@ -17,7 +17,7 @@ function index(){M={};D.part.forEach(p=>M[p[0]]={p,stok:+p[5]||0,mut:[]});
 const seen=new Set(D.mutasi.map(m=>m.uid));
 D.mutasi.concat(Q.filter(m=>!seen.has(m.uid))).forEach(m=>{const x=M[m.id];if(!x)return;x.mut.push(m);if(!D.snapshot||m.waktu.slice(0,10)>D.snapshot)x.stok+=(m.jenis=='MASUK'?1:-1)*m.qty})}
 async function sync(){if(busy)return;if(!C.pass)return draw();busy=true;$('s').innerHTML='<div class=c>Menyinkronkan…</div>';
-try{const r=await(await fetch(window.APPS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({user:C.user,pass:C.pass,mutasi:Q})})).json();
+try{const r=await(await fetch(window.App?App.url():window.APPS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({user:C.user,pass:C.pass,mutasi:Q})})).json();
 if(r.error=='LOGIN'){C.pass='';save('cfg',C);busy=false;draw();return alert('ID atau password salah')}if(r.error)throw Error(r.error);const ok=new Set(r.diterima);Q=Q.filter(m=>!ok.has(m.uid));D=r.data;save('queue',Q);save('data',D);C.last=new Date().toLocaleString('id-ID');save('cfg',C);index();draw()}
 catch(x){$('s').innerHTML='<div class="c r">Gagal sinkron: '+e(x.message)+'. Entry tetap tersimpan di HP.</div>'}busy=false}
 const low=x=>+x.p[3]>0&&x.stok<+x.p[3];
@@ -47,4 +47,5 @@ function entry(){const n=+$('qt').value;if(!(n>0))return alert('Isi qty lebih da
 const d=new Date(),w=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19).replace('T',' ');
 Q.push({uid:Date.now()+'-'+Math.random().toString(36).slice(2,8),waktu:w,id:sel,jenis:$('j').value,qty:n,ref:$('rf').value,ket:$('kt').value,user:C.user});save('queue',Q);index();draw();sync()}
 index();draw();if(C.url)sync();
+if(navigator.serviceWorker)navigator.serviceWorker.register("sw.js");
 </script></body></html>
