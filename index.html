@@ -1,0 +1,50 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{margin:0;font:15px sans-serif;background:#f3f5f7;color:#17202a;padding-bottom:70px}
+header{position:sticky;top:0;background:#0b5c73;color:#fff;padding:12px;display:flex;justify-content:space-between;align-items:center}
+main{padding:10px}.c{background:#fff;border-radius:8px;padding:10px;margin-bottom:8px;box-shadow:0 1px 2px #0002}
+input,select,button{font:inherit;padding:9px;border:1px solid #bbb;border-radius:6px;box-sizing:border-box}input,select{width:100%;margin:4px 0}
+button{background:#0b5c73;color:#fff;border:0}nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ccc}
+nav button{flex:1;background:#fff;color:#0b5c73;padding:14px 2px;border-radius:0}nav .on{font-weight:bold;border-top:3px solid #0b5c73}
+small{color:#667}.r{color:#b3261e;font-weight:bold}.g{color:#1b7f3a;font-weight:bold}</style></head><body>
+<header><b>Kartu Stok UHT</b><button onclick="sync()">Sinkron</button></header><main><div id="s"></div><div id="v"></div></main><nav></nav>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id), J=(k,d)=>{try{return JSON.parse(localStorage[k])}catch(e){return d}};
+let D=J('data',{part:[],pesanan:[],pm:[],elec:[],mutasi:[],snapshot:''}),Q=J('queue',[]),C=J('cfg',{}),tab='Part',q='',sel='',M={},busy=false;
+const e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const save=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch(x){alert('Penyimpanan HP penuh, data tidak tersimpan')}};
+function index(){M={};D.part.forEach(p=>M[p[0]]={p,stok:+p[5]||0,mut:[]});
+const seen=new Set(D.mutasi.map(m=>m.uid));
+D.mutasi.concat(Q.filter(m=>!seen.has(m.uid))).forEach(m=>{const x=M[m.id];if(!x)return;x.mut.push(m);if(!D.snapshot||m.waktu.slice(0,10)>D.snapshot)x.stok+=(m.jenis=='MASUK'?1:-1)*m.qty})}
+async function sync(){if(busy)return;if(!C.pass)return draw();busy=true;$('s').innerHTML='<div class=c>Menyinkronkan…</div>';
+try{const r=await(await fetch(window.APPS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({user:C.user,pass:C.pass,mutasi:Q})})).json();
+if(r.error=='LOGIN'){C.pass='';save('cfg',C);busy=false;draw();return alert('ID atau password salah')}if(r.error)throw Error(r.error);const ok=new Set(r.diterima);Q=Q.filter(m=>!ok.has(m.uid));D=r.data;save('queue',Q);save('data',D);C.last=new Date().toLocaleString('id-ID');save('cfg',C);index();draw()}
+catch(x){$('s').innerHTML='<div class="c r">Gagal sinkron: '+e(x.message)+'. Entry tetap tersimpan di HP.</div>'}busy=false}
+const low=x=>+x.p[3]>0&&x.stok<+x.p[3];
+function card(x){return `<div class=c onclick="buka('${e(x.p[0])}')"><b>${e(x.p[0])}</b><br>${e(x.p[1])}<br>Stok <span class="${low(x)?'r':'g'}">${x.stok} ${e(x.p[2])}</span> <small>Min ${e(x.p[3]||'-')} / Max ${e(x.p[4]||'-')}</small></div>`}
+function list(){const a=Object.values(M),k=q.toLowerCase();let h='';
+if(tab=='Part'){const f=a.filter(x=>(x.p[0]+' '+x.p[1]).toLowerCase().includes(k));h=`<small>${f.length} part</small>`+f.slice(0,60).map(card).join('')}
+if(tab=='Alert'){const f=a.filter(x=>low(x)&&(x.p[0]+x.p[1]).toLowerCase().includes(k));h=`<small>${f.length} part di bawah Min</small>`+f.slice(0,100).map(card).join('')}
+if(tab=='PM'){const lim=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+const f=D.pm.filter(r=>r.join(' ').toLowerCase().includes(k)).sort((a,b)=>String(a[7]||'9').localeCompare(String(b[7]||'9')));
+h='<small>Mekanik, urut jatuh tempo. Merah = lewat / 30 hari lagi.</small>'+f.slice(0,100).map(r=>{const x=M[r[3]],s=x?x.stok:0;return `<div class=c onclick="buka('${e(r[3])}')"><b>${e(r[0])}</b> ${e(r[1])}<br>${e(r[2])}<br>${e(r[3])} butuh ${e(r[4])}, stok <span class="${s<r[4]?'r':'g'}">${s}</span><br><span class="${r[7]&&r[7]<=lim?'r':''}">Jatuh tempo ${e(r[7]||'?')}</span></div>`}).join('')
++'<h3>Electrical</h3>'+D.elec.filter(r=>r.join(' ').toLowerCase().includes(k)).sort((a,b)=>String(a[4]).localeCompare(String(b[4]))).slice(0,60).map(r=>`<div class=c><b>${e(r[0])}</b> ${e(r[1])}<br>${e(r[2])} <small>${e(r[3])}</small><br>Jadwal ${e(r[4])}</div>`).join('')}
+$('l').innerHTML=h}
+function login(){C.user=$('u').value.trim().toLowerCase();C.pass=$('p').value;if(!C.user||!C.pass)return alert('Isi ID dan password');save('cfg',C);draw();sync()}
+function draw(){if(!C.pass){$('s').innerHTML='';document.querySelector('nav').innerHTML='';$('v').innerHTML=`<div class=c><b>Login</b><input id=u placeholder="ID" value="${e(C.user)}"><input id=p type=password placeholder="Password"><button onclick="login()">Masuk</button></div>`;return}
+$('s').innerHTML=`<small>${Q.length} entry belum terkirim · sinkron: ${e(C.last||'belum pernah')}</small>`;
+document.querySelector('nav').innerHTML=['Part','Alert','PM','Atur'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';sel='';q='';draw()">${t}</button>`).join('');
+if(sel)return detail();
+if(tab=='Atur'){$('v').innerHTML=`<div class=c>Login sebagai <b>${e(C.user)}</b><p></p><button onclick="C.pass='';save('cfg',C);draw()">Keluar</button></div>`;return}
+$('v').innerHTML='<input placeholder="Cari ID / nama" oninput="q=this.value;list()"><div id=l></div>';list()}
+function buka(id){if(!M[id])return;sel=id;draw();scrollTo(0,0)}
+function detail(){const x=M[sel],po=D.pesanan.filter(r=>r[2]==sel),pm=D.pm.filter(r=>r[3]==sel);
+$('v').innerHTML=`<button onclick="sel='';draw()">‹ Kembali</button><p></p>${card(x)}<div class=c><b>Entry mutasi</b><select id=j><option>KELUAR</option><option>MASUK</option></select><input id=qt type=number min=0 step=any placeholder=Qty><input id=rf placeholder="No. WO / PR / PO"><input id=kt placeholder=Keterangan><button onclick="entry()">Simpan</button></div>
+<div class=c><b>PO / PR belum lengkap</b><br>${po.map(r=>`PR ${e(r[0])} PO ${e(r[1])}: ${e(r[4])}/${e(r[3])}, janji ${e(r[5])} <small>${e(r[6])}</small>`).join('<br>')||'-'}</div>
+<div class=c><b>Dipakai di PM</b><br>${pm.map(r=>`${e(r[0])} ${e(r[2])}: ${e(r[4])} (${e(r[7])})`).join('<br>')||'-'}</div>
+<div class=c><b>Riwayat</b><br>${x.mut.slice().reverse().map(m=>`${e(m.waktu.slice(0,10))} ${e(m.jenis)} ${e(m.qty)} ${e(m.ref)} <small>${e(m.ket)} ${e(m.user)}</small>`).join('<br>')||'-'}</div>`}
+function entry(){const n=+$('qt').value;if(!(n>0))return alert('Isi qty lebih dari 0');if($('j').value=='KELUAR'&&n>M[sel].stok)return alert('Qty keluar melebihi stok');
+const d=new Date(),w=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19).replace('T',' ');
+Q.push({uid:Date.now()+'-'+Math.random().toString(36).slice(2,8),waktu:w,id:sel,jenis:$('j').value,qty:n,ref:$('rf').value,ket:$('kt').value,user:C.user});save('queue',Q);index();draw();sync()}
+index();draw();if(C.url)sync();
+</script></body></html>
