@@ -33,6 +33,8 @@ nav .on,.glass nav .on{background:rgba(45,135,200,.18);border:0;color:#1e6fa8;bo
 nav button:active{transform:scale(.96)}
 nav svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 details{margin:8px 0}summary{padding:6px 0}details p{border-top:1px solid #d5ebf8;padding-top:8px;margin:8px 0}
+.baris{display:flex;overflow-x:auto;white-space:nowrap}.baris .chip{flex:none}
+.grup{margin:20px 0 8px;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,#1e6fa8,#2d87c8);color:#fff}.grup small{color:#e3f3fd}.grup b{font-size:18px}
 </style></head><body>
 <header><b>PM UHT</b><button onclick="sync()">Sinkron</button></header><main><div id="s"></div><div id="v"></div></main><nav></nav>
 <script src="config.js"></script>
@@ -44,7 +46,7 @@ Log:'<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 3h6v3H9zM8.5
 Atur:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100"/>'};IK.Plan=IK.PM;IK.Material=IK.Alert;IK.Stok=IK.Part;
 const $=id=>document.getElementById(id),J=(k,d)=>{try{return JSON.parse(localStorage[k])||d}catch(x){return d}};
 const KOSONG={MACHINE_MASTER:[],SPARE_PART_MASTER:[],PM_TASK_LIST:[],TASK_PART_MAP:[],PM_PLAN:[],ORDER_PART:[],LOG_APP:[]};
-let D=J('data3',KOSONG),Q=J('ops',[]),C=J('cfg',{}),tab='Plan',q='',bln='',busy=false,pesan='',P={},R=[],K=[];
+let un='',D=J('data3',KOSONG),Q=J('ops',[]),C=J('cfg',{}),tab='Plan',q='',bln='',busy=false,pesan='',P={},R=[],K=[];
 const e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const save=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch(x){alert('Penyimpanan HP penuh')}};
 const kini=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19).replace('T',' ')};
@@ -81,9 +83,16 @@ h.style.display=n.style.display='';status();
 n.innerHTML=['Plan','Material','Stok','Log','Atur'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';q='';draw()"><span class=ic><svg viewBox="0 0 24 24">${IK[t]}</svg></span>${t}</button>`).join('');
 if(tab=='Atur'){$('v').innerHTML=`<div class=c>Login sebagai <b>${e(C.user)}</b><p></p><button onclick="C.pass='';save('cfg',C);draw()">Keluar</button><p></p><button onclick="window.App&&App.tes?App.tes():alert('Instal APK terbaru')">Tes notifikasi PM</button></div><div class=c><b>Mode kaca</b><select onchange="C.kaca=+this.value;save('cfg',C);kaca()"><option value=0>Mati</option><option value=1 ${C.kaca?'selected':''}>Aktif</option></select>Kepekatan kaca<input type=range min=15 max=95 value="${C.op??55}" oninput="C.op=+this.value;save('cfg',C);kaca()"></div>`;return}
 $('v').innerHTML=(tab=='Plan'?`<input type=month value="${bln}" onchange="bln=this.value;list()">`:'')+'<input placeholder="Cari" oninput="q=this.value;list()"><div id=l></div>';list()}
+function pilih(n){un=window.daftarUnit[n];list();scrollTo(0,0)}
 function list(){let h='';
-if(tab=='Plan'){const a=R.filter(r=>(!bln||r.tgl.startsWith(bln))&&cocok([r.id,r.task,r.asset,r.mesin,r.unit].join(' ')));
-h=`<small>${a.length} rencana · pilih bulan untuk Monthly Plan</small>`+a.slice(0,80).map(r=>`<div class=c><small>${r.id} · ${e(r.unit)} · ${e(r.asset)}</small><br><b>${e(r.task)}</b><br>${e(r.mesin)}<br><span class="${r.tgl<=hari()?'r':''}">${r.tgl}</span> <small>saran ${r.saran}</small> · <b>${r.st}</b><br><span class="${r.kurang?'r':'g'}">${r.kurang?r.kurang+' part kurang':'Material Ready'}</span><details><summary>${r.part.length} part</summary>${r.part.map(x=>`<p>${x.id} ${e((P[x.id]||{}).nama)}<br><small>butuh ${x.qty}${x.kurang?', kurang '+x.kurang:''}</small></p>`).join('')}</details><button onclick="jdw('${r.id}','${r.tgl}')">Reschedule</button> ${r.st=='FINAL'?`<button onclick="done('${r.id}')">✔ Selesai</button>`:`<button onclick="fin('${r.id}')">Final</button>`}</div>`).join('')}
+if(tab=='Plan'){const nama=r=>r.unit||r.asset,urut=r=>(r.asset.startsWith('STR')?'0':'1')+nama(r)+'|'+r.asset;
+const semuaR=R.filter(r=>(!bln||r.tgl.startsWith(bln))&&cocok([r.id,r.task,r.asset,r.mesin,r.unit].join(' ')));
+const unit=[...new Set(R.slice().sort((x,y)=>urut(x).localeCompare(urut(y))).map(nama))];if(un&&!unit.includes(un))un='';
+const a=semuaR.filter(r=>!un||nama(r)==un).sort((x,y)=>urut(x).localeCompare(urut(y))||x.tgl.localeCompare(y.tgl));
+const kartuPlan=r=>`<div class=c><small>${r.id} · ${e(r.unit)} · ${e(r.asset)}</small><br><b>${e(r.task)}</b><br>${e(r.mesin)}<br><span class="${r.tgl<=hari()?'r':''}">${r.tgl}</span> <small>saran ${r.saran}</small> · <b>${r.st}</b><br><span class="${r.kurang?'r':'g'}">${r.kurang?r.kurang+' part kurang':'Material Ready'}</span><details><summary>${r.part.length} part</summary>${r.part.map(x=>`<p>${x.id} ${e((P[x.id]||{}).nama)}<br><small>butuh ${x.qty}${x.kurang?', kurang '+x.kurang:''}</small></p>`).join('')}</details><button onclick="jdw('${r.id}','${r.tgl}')">Reschedule</button> ${r.st=='FINAL'?`<button onclick="done('${r.id}')">✔ Selesai</button>`:`<button onclick="fin('${r.id}')">Final</button>`}</div>`;
+let lalu='';
+h=`<div class=baris><button class="chip ${un?'':'on'}" onclick="un='';list()">Semua</button>${unit.map((u,n)=>`<button class="chip ${un==u?'on':''}" onclick="pilih(${n})">${e(u)}</button>`).join('')}</div><small>${a.length} rencana</small>`+a.map(r=>{let g='';if(r.asset!=lalu){lalu=r.asset;const m=a.filter(x=>x.asset==r.asset),t=m.filter(x=>x.tgl<=hari()).length;g=`<div class=grup><b>${e(nama(r))}</b><br>${e(r.mesin)}<br><small>${e(r.asset)} · ${m.length} PM${t?' · '+t+' jatuh tempo':''}</small></div>`}return g+kartuPlan(r)}).join('');
+window.daftarUnit=unit}
 if(tab=='Material'){const o=D.ORDER_PART.filter(x=>x.Status=='ORDERED'&&cocok(x.ID+' '+(P[x.ID]||{}).nama));
 const a=Object.values(P).filter(p=>p.kurang&&cocok(p.id+' '+p.nama)).sort((a,b)=>a.perlu.localeCompare(b.perlu));
 h='<h3>Menunggu datang</h3>'+(o.map(x=>`<div class=c><b>${x.ID}</b> ${e((P[x.ID]||{}).nama)}<br>Qty ${x.Qty} · ETA ${e(x.ETA)}<br><button onclick="terima('${x.OrderID}')">Material diterima</button></div>`).join('')||'<small>Tidak ada</small>')+`<h3>Kekurangan (${a.length})</h3>`+a.slice(0,80).map(p=>{const batas=geser(p.perlu,-120),sisa=p.kurang-p.order;return `<div class=c><b>${p.id}</b> ${e(p.nama)}<br>Kurang <span class=r>${p.kurang} ${e(p.uom)}</span>, dipesan ${p.order}<br>Dibutuhkan ${p.perlu}<br><span class="${sisa>0&&batas<hari()?'r':''}">${sisa>0?(batas<hari()?'Telat order, batas ':'Order paling lambat ')+batas:'Sudah dipesan'}</span><br><button onclick="order('${p.id}')">Order</button></div>`}).join('')}
