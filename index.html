@@ -35,6 +35,15 @@ nav svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;strok
 details{margin:8px 0}summary{padding:6px 0}details p{border-top:1px solid #d5ebf8;padding-top:8px;margin:8px 0}
 .baris{display:flex;overflow-x:auto;white-space:nowrap}.baris .chip{flex:none}
 .grup{margin:20px 0 8px;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,#1e6fa8,#2d87c8);color:#fff}.grup small{color:#e3f3fd}.grup b{font-size:18px}
+
+.tirai{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(14,52,84,.35);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.jendela{width:100%;max-width:380px;max-height:88vh;overflow:auto;box-sizing:border-box;padding:20px;border-radius:28px;background:rgba(255,255,255,.72);border:1px solid #ffffffcc;box-shadow:inset 0 1px 0 #fff,0 18px 50px #0e345466;-webkit-backdrop-filter:blur(22px) saturate(175%);backdrop-filter:blur(22px) saturate(175%)}
+.jendela h3{margin:0 0 6px;color:#1e6fa8}.lbl{display:block;margin-top:12px;font-weight:700;color:#1e6fa8}
+.jendela input{background:#ffffffcc}.jendela input.besar{font-size:36px;font-weight:700;text-align:center;padding:10px}
+.dua{display:flex;gap:10px;margin-top:14px}.dua>*{flex:1;padding:13px;text-align:center}
+.tbl{border-radius:12px;background:#ffffffcc;border:1px solid #9fd0ee;color:#1e6fa8;font-weight:600}
+.jendela .sekunder{background:#ffffffaa;color:#1e6fa8;border:1px solid #9fd0ee}
+.pratinjau{width:100%;border-radius:14px;margin-top:10px}.pratinjau[hidden]{display:none}
 </style></head><body>
 <header><b>PM UHT</b><button onclick="sync()">Sinkron</button></header><main><div id="s"></div><div id="v"></div></main><nav></nav>
 <script src="config.js"></script>
@@ -69,12 +78,26 @@ const ok=new Set(r.diterima);Q=Q.filter(o=>!ok.has(o.uid));D=r.data;save('ops',Q
 catch(x){pesan='Gagal sinkron: '+x.message;status()}busy=false;if(Q.length&&!pesan)sync()}
 function kirim(o){const kunci=x=>[x.type,x.plan,x.order].join();if((o.plan||o.order)&&Q.some(x=>kunci(x)==kunci(o)))return alert('Aksi ini masih menunggu sinkron');
 Q.push({uid:Date.now()+'-'+Math.random().toString(36).slice(2,8),waktu:kini(),...o});save('ops',Q);draw();sync()}
-function jdw(id,tgl){const n=prompt('Tanggal baru (yyyy-mm-dd)',tgl);if(n===null)return;if(!/^\d{4}-\d\d-\d\d$/.test(n)||isNaN(Date.parse(n)))return alert('Format tanggal salah');kirim({type:'JADWAL',plan:id,tgl:n})}
-function fin(id){if(confirm('Jadikan jadwal FINAL?'+awas(id)))kirim({type:'FINAL',plan:id})}
-function done(id){const r=R.find(x=>x.id==id);if(confirm('PM selesai hari ini? Stok part akan dikurangi.'+(r.kurang?'\nPERHATIAN: ada part yang kurang.':'')+awas(id)))kirim({type:'SELESAI',plan:id,tgl:hari()})}
-function order(id){const p=P[id],n=+prompt('Qty order '+id,Math.max(p.kurang-p.order,0));if(!(n>0))return;const eta=prompt('Perkiraan datang (lead time 4 bulan)',geser(hari(),120));if(eta)kirim({type:'ORDER',id,qty:n,eta})}
-function terima(o){if(confirm('Material sudah diterima?'))kirim({type:'TERIMA',order:o})}
-function mutasi(id,jenis){const n=+prompt('Qty '+jenis+' '+id);if(!(n>0))return;const ref=prompt('No. WO / PR / keterangan','');if(ref!==null)kirim({type:'STOK',id,jenis,qty:n,ref})}
+// jendela kaca pengganti prompt/confirm/alert bawaan
+function tanya(judul,isi,ok='OK',batal=true){return new Promise(res=>{const o=document.createElement('div');o.className='tirai';
+o.innerHTML=`<div class=jendela><h3>${e(judul)}</h3>`+isi.map(f=>f.foto?`<label class=lbl>Foto bukti terima</label><div class=dua><label class=tbl>📷 Kamera<input type=file accept="image/*" capture="environment" hidden></label><label class=tbl>🖼 Galeri<input type=file accept="image/*" hidden></label></div><img class=pratinjau hidden>`
+:f.gambar?`<img class=pratinjau src="${f.gambar}">`:f.teks?`<p>${e(f.teks).replace(/\n/g,'<br>')}</p>`:`<label class=lbl>${e(f.label)}</label><input data-k="${f.k}" class="${f.besar?'besar':''}" type="${f.type||'text'}" ${f.type=='number'?'inputmode=decimal min=0':''} value="${e(f.value??'')}">`).join('')
++`<div class=dua>${batal?'<button class=sekunder data-x>Batal</button>':''}<button data-ok>${ok}</button></div></div>`;
+let foto='';o.querySelectorAll('input[type=file]').forEach(i=>i.addEventListener('change',async()=>{if(!i.files[0])return;try{foto=await kecilkan(i.files[0]);const g=o.querySelector('.pratinjau');g.src=foto;g.hidden=false}catch(x){pesanKecil('Foto tidak bisa dibaca')}}));
+const tutup=v=>{o.remove();res(v)};if(batal)o.querySelector('[data-x]').addEventListener('click',()=>tutup(null));
+o.querySelector('[data-ok]').addEventListener('click',()=>{const v={foto};o.querySelectorAll('[data-k]').forEach(i=>v[i.dataset.k]=i.value.trim());tutup(v)});
+document.body.appendChild(o)})}
+const pesanKecil=t=>tanya('Info',[{teks:t}],'OK',false);
+window.alert=pesanKecil;
+const kecilkan=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),g=new Image();g.onload=()=>{const k=Math.min(1,1280/Math.max(g.width,g.height)),c=document.createElement('canvas');c.width=g.width*k;c.height=g.height*k;c.getContext('2d').drawImage(g,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.65))};g.onerror=no;g.src=u});
+async function jdw(id,tgl){const v=await tanya('Reschedule PM',[{k:'tgl',label:'Tanggal baru',type:'date',value:tgl}],'Simpan');if(v&&v.tgl)kirim({type:'JADWAL',plan:id,tgl:v.tgl})}
+async function fin(id){if(await tanya('Jadwal FINAL',[{teks:'Jadikan jadwal FINAL?'+awas(id)}],'Final'))kirim({type:'FINAL',plan:id})}
+async function done(id){const r=R.find(x=>x.id==id);if(await tanya('PM Selesai',[{teks:'PM selesai hari ini? Stok part akan dikurangi.'+(r.kurang?'\nPERHATIAN: ada part yang kurang.':'')+awas(id)}],'Selesai'))kirim({type:'SELESAI',plan:id,tgl:hari()})}
+async function order(id){const p=P[id],v=await tanya('Order '+id,[{k:'qty',label:'QTY order',type:'number',besar:1,value:Math.max(p.kurang-p.order,0)||''},{k:'eta',label:'Perkiraan datang (lead time 4 bulan)',type:'date',value:geser(hari(),120)}],'Order');if(v&&+v.qty>0&&v.eta)kirim({type:'ORDER',id,qty:+v.qty,eta:v.eta})}
+async function terima(oid){const o=D.ORDER_PART.find(x=>x.OrderID==oid);const v=await tanya('Terima '+o.ID+' · qty '+o.Qty,[{k:'sj',label:'No. surat jalan / surat masuk barang'},{foto:1}],'Diterima');if(!v)return;if(!v.sj)return pesanKecil('No. surat jalan belum diisi');kirim({type:'TERIMA',order:oid,sj:v.sj,foto:v.foto})}
+async function mutasi(id,jenis){const masuk=jenis=='MASUK';const v=await tanya((masuk?'Barang masuk ':'Barang keluar ')+id,[{k:'qty',label:'QTY '+jenis,type:'number',besar:1},{k:'ref',label:masuk?'No. surat jalan / surat masuk barang':'No. WO'},{k:'ket',label:'Keterangan'},...(masuk?[{foto:1}]:[])],'Simpan');
+if(!v)return;if(!(+v.qty>0))return pesanKecil('Isi QTY lebih dari 0');if(masuk&&!v.ref)return pesanKecil('No. surat jalan belum diisi');kirim({type:'STOK',id,jenis,qty:+v.qty,ref:v.ref,ket:v.ket,foto:v.foto})}
+async function lihatFoto(id){try{const r=await(await fetch(window.App?App.url():window.APPS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({user:C.user,pass:C.pass,lihat:id})})).json();if(!r.foto)throw Error(r.error||'Foto tidak ditemukan');tanya('Bukti terima',[{gambar:r.foto}],'Tutup',false)}catch(x){pesanKecil('Gagal membuka foto: '+x.message)}}
 function login(){C.user=$('u').value.trim().toLowerCase();C.pass=$('p').value;if(!C.user||!C.pass)return alert('Isi ID dan password');save('cfg',C);index();draw();sync()}
 function kaca(){document.body.classList.toggle('glass',!!C.kaca);document.body.style.setProperty('--a',(C.op??55)/100)}
 function draw(){kaca();jadwal();const h=document.querySelector('header'),n=document.querySelector('nav');
@@ -101,7 +124,7 @@ const a=Object.values(P).filter(p=>p.kurang&&cocok(p.id+' '+p.nama)).sort((a,b)=
 h='<h3>Menunggu datang</h3>'+(o.map(x=>`<div class=c><b>${x.ID}</b> ${e((P[x.ID]||{}).nama)}<br>Qty ${x.Qty} · ETA ${e(x.ETA)}<br><button onclick="terima('${x.OrderID}')">Material diterima</button></div>`).join('')||'<small>Tidak ada</small>')+`<h3>Kekurangan (${a.length} part)</h3>`+chips()+mesinList().filter(m=>!un||m.unit==un).map(m=>{const k={};R.filter(r=>r.asset==m.asset).forEach(r=>r.part.forEach(x=>{if(x.kurang)k[x.id]=(k[x.id]||0)+x.kurang}));const bag=a.filter(p=>k[p.id]);return bag.length?judul(m,bag.length+' part kurang')+bag.map(p=>{const batas=geser(p.perlu,-120),sisa=p.kurang-p.order;return `<div class=c><b>${p.id}</b> ${e(p.nama)}<br>Kurang <span class=r>${p.kurang} ${e(p.uom)}</span>, dipesan ${p.order}<br>Dibutuhkan ${p.perlu}<br><span class="${sisa>0&&batas<hari()?'r':''}">${sisa>0?(batas<hari()?'Telat order, batas ':'Order paling lambat ')+batas:'Sudah dipesan'}</span><br><small>untuk mesin ini: ${k[p.id]}</small><br><button onclick="order('${p.id}')">Order</button></div>`}).join(''):''}).join('')}
 if(tab=='Stok'){const kartuStok=p=>`<div class=c><b>${p.id}</b><br>${e(p.nama)}<br>On hand <b>${p.stok} ${e(p.uom)}</b> <small>bebas setelah alokasi ${p.sisa}</small><br><button onclick="mutasi('${p.id}','MASUK')">Masuk</button> <button onclick="mutasi('${p.id}','KELUAR')">Keluar</button></div>`;
 h=chips()+'<small>Stok satu part dipakai bersama oleh semua mesin.</small>'+mesinList().filter(m=>!un||m.unit==un).map(m=>{const a=m.part.map(i=>P[i]).filter(p=>p&&cocok(p.id+' '+p.nama));return a.length?judul(m,a.length+' part')+a.map(kartuStok).join(''):''}).join('')}
-if(tab=='Log')h=chips()+D.LOG_APP.slice().reverse().filter(l=>cocok(l.Keterangan+' '+l.User)&&(!un||mesinList().some(m=>m.unit==un&&(l.Keterangan.includes(m.asset)||m.part.some(i=>l.Keterangan.includes(i)))))).map(l=>`<div class=c><small>${e(l.Waktu)} · ${e(l.User)} · ${e(l.Jenis)}</small><br>${e(l.Keterangan)}</div>`).join('')||'<small>Belum ada log</small>';
+if(tab=='Log')h=chips()+D.LOG_APP.slice().reverse().filter(l=>cocok(l.Keterangan+' '+l.User)&&(!un||mesinList().some(m=>m.unit==un&&(l.Keterangan.includes(m.asset)||m.part.some(i=>l.Keterangan.includes(i)))))).map(l=>`<div class=c><small>${e(l.Waktu)} · ${e(l.User)} · ${e(l.Jenis)}</small><br>${e(l.Keterangan)}${l.Foto?`<br><button onclick="lihatFoto('${e(l.Foto)}')">📷 Lihat bukti</button>`:''}</div>`).join('')||'<small>Belum ada log</small>';
 $('l').innerHTML=h}
 // baca grid cockpit: items = [{s,x,y}] (y makin besar = makin bawah)
 function bacaCockpit(items,thn){const w=[];items.forEach(i=>{const parts=i.s.split(/(\s+)/);let p=0;parts.forEach(t=>{if(t.trim())w.push({s:t,x:i.x+(i.w||0)*p/i.s.length,y:i.y});p+=t.length})});
@@ -123,9 +146,9 @@ async function unggah(inp){const f=inp.files[0];if(!f)return;try{pesan='Membaca 
 if(!window.pdfjsLib){await skrip(LIB+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=LIB+'pdf.worker.min.js'}
 const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise,page=await doc.getPage(1),H=page.getViewport({scale:1}).height;
 const items=(await page.getTextContent()).items.filter(i=>i.str.trim()).map(i=>({s:i.str,x:i.transform[4],y:H-i.transform[5],w:i.width}));
-const th=(f.name.match(/20\d\d/)||[])[0]||prompt('Tahun cockpit',new Date().getFullYear());if(!th)throw Error('Tahun belum diisi');
+const th=(f.name.match(/20\d\d/)||[])[0]||(await tanya('Tahun cockpit',[{k:'th',label:'Tahun',type:'number',value:new Date().getFullYear()}])||{}).th;if(!th)throw Error('Tahun belum diisi');
 const rows=bacaCockpit(items,th);if(!rows.length)throw Error('Jadwal tidak terbaca');const t=rows.map(r=>r[0]).sort();pesan='';status();
-if(confirm('Terbaca '+t[0]+' s/d '+t[t.length-1]+', '+new Set(rows.map(r=>r[1])).size+' sterilizer. Simpan?'))kirim({type:'COCKPIT',rows,nama:f.name})}
+if(await tanya('Simpan cockpit',[{teks:'Terbaca '+t[0]+' s/d '+t[t.length-1]+', '+new Set(rows.map(r=>r[1])).size+' sterilizer.'}],'Simpan'))kirim({type:'COCKPIT',rows,nama:f.name})}
 catch(x){pesan='Cockpit gagal: '+x.message;status()}inp.value=''}
 // cocokkan unit: "AT GEA 9" / "STORK AT 12" lewat nomor AT, "GEA Q" / "Stork O" lewat huruf
 function kunci(r){const u=String(r.unit).trim().toUpperCase(),a=u.match(/\bAT\b\D*(\d+)/);if(a)return x=>+x.AT===+a[1];const l=u.match(/^(?:GEA|STORK) ([A-Z])$/);return l?x=>x.Sterilizer==l[1]:null}
